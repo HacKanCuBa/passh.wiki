@@ -37,7 +37,7 @@ I.E.: an entry such as `webs/facebook.com` would be encrypted as `jA0ECQMKbp9Fge
 
 The store is moved to a different location, appending `-enc` to the previous location (it's user configurable): by default, the store is in `~/.password-store`, so it's moved to `~/.password-store-enc`.
 
-When *unlocked*, symlinks are used to represent the whole store in `~/.password-store` (or the corresponding location without `-enc`). To avoid writing in insecure space, `/dev/shm` is used: `/dev/shm/$USER/$PASSWORD_STORE_DIR`, which is linked to by `~/.password-store`: `~/.password-store -> /dev/shm/hackan/.password-store`. This way, the *unlocked* store is actually a collection of dirs and symlinks to the encrypted store, i.e.: `~/.password-store/webs/facebook.com -> ~/.password-store-enc/jA0E...yQ==/jA0E...fn3P.gpg`.
+When *unlocked*, softlinks are used to represent the whole store in `~/.password-store` (or the corresponding location without `-enc`). To avoid writing in insecure space, `/dev/shm` is used: `/dev/shm/$USER/$PASSWORD_STORE_DIR`, which is linked to by `~/.password-store`: `~/.password-store -> /dev/shm/hackan/.password-store`. This way, the *unlocked* store is actually a collection of dirs and softlinks to the encrypted store, i.e.: `~/.password-store/webs/facebook.com -> ~/.password-store-enc/jA0E...yQ==/jA0E...fn3P.gpg`.
 
 When *locked*, the whole directory in `/dev/shm/$USER/$PASSWORD_STORE_DIR` is removed.
 
@@ -55,6 +55,61 @@ When *locked*, the whole directory in `/dev/shm/$USER/$PASSWORD_STORE_DIR` is re
     * When, if and how many times is each entry modified.
     * Who modifies each entry (for a multi-user case).
 
+### Details
+
+Terms:  
+* PT = Plaintext
+* CT = Ciphertext / Encrypted text
+* MK = Master key
+* PK = GPG Pub key
+* SK = GPG Sec key
+
+The symbol -> denotes "softlink to"
+
+#### Name encryption
+
+OUT = BASE64URL(GPG_SYMMETRIC(PT, MK, OPTIONS))
+
+OPTIONS = {  
+ cipher-algo aes256,  
+ compression-algo 0,  
+ s2k-mode 3,  
+ s2k-digest-algo SHA512  
+}
+
+#### MK generation (1): Derive from GPG SK
+
+MK = ARGON2i(NONCE, SK, OPTIONS)
+
+len(NONCE) >= 16
+
+OPTIONS = {  
+ t 3,  
+ p 1,  
+ m 19,  
+ l 32  
+}
+
+Advantages:  
+* No additional resources needed if fixed nonce is used.
+
+Disadvantages:  
+* Requires to store random nonce.
+    * SK FPR can be used instead of a random nonce; I found no issue in Argon2 paper regarding the use of a known nonce instead of a random one (please contact me urgently if this isn't correct).
+* Can't be used with shared stores.
+
+#### MK generation (2): Random key
+
+Generate a random key, store it encrypted.
+
+Advantages:  
+* Works for shared stores (multiple GPG keys).
+
+Disadvantages:  
+* Heavily affected by randomness issues.
+* Requires storing it.
+* If missing, store is doomed.
+
 ## Proposed solution 2
 
 Each Passh entry is stored as a single file with a long random name. An encrypted database (SQLITE3) is used to link those file names to entries.
@@ -63,7 +118,7 @@ I.E.: an entry such as `webs/facebook.com` would be in a file named `0d6f59a6f9a
 
 The store is moved to a different location, appending `-enc` to the previous location (it's user configurable): by default, the store is in `~/.password-store`, so it's moved to `~/.password-store-enc`.
 
-When *unlocked*, symlinks are used to represent the whole store in `~/.password-store` (or the corresponding location without `-enc`). To avoid writing in insecure space, `/dev/shm` is used: `/dev/shm/$USER/$PASSWORD_STORE_DIR`, which is linked to by `~/.password-store`: `~/.password-store -> /dev/shm/hackan/.password-store`. This way, the *unlocked* store is actually a collection of dirs and symlinks to the encrypted store, i.e.: `~/.password-store/webs/facebook.com -> ~/.password-store-enc/0d6f5...c5b08.gpg`.
+When *unlocked*, softlinks are used to represent the whole store in `~/.password-store` (or the corresponding location without `-enc`). To avoid writing in insecure space, `/dev/shm` is used: `/dev/shm/$USER/$PASSWORD_STORE_DIR`, which is linked to by `~/.password-store`: `~/.password-store -> /dev/shm/hackan/.password-store`. This way, the *unlocked* store is actually a collection of dirs and softlinks to the encrypted store, i.e.: `~/.password-store/webs/facebook.com -> ~/.password-store-enc/0d6f5...c5b08.gpg`.
 
 When *locked*, the whole directory in `/dev/shm/$USER/$PASSWORD_STORE_DIR` is removed.
 
